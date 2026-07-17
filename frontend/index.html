@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VBS — Content-Based Video Retrieval</title>
+<style>
+:root{
+  --bg:#0f111a; --surface:#1a1d2e; --surface2:#252840;
+  --accent:#6c63ff; --accent2:#ff6b9d; --green:#2dd4bf;
+  --text:#e2e4f0; --text2:#9499b7; --border:#2e3148;
+  --radius:10px; --shadow:0 4px 24px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;
+  min-height:100vh;display:flex;flex-direction:column}
+header{background:var(--surface);border-bottom:1px solid var(--border);
+  padding:12px 24px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100}
+header h1{font-size:1.1rem;font-weight:700;letter-spacing:.5px;color:var(--accent)}
+header .subtitle{color:var(--text2);font-size:.8rem}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.dres-badge{font-size:.75rem;padding:4px 10px;border-radius:20px;
+  border:1px solid var(--border);cursor:pointer;transition:all .2s}
+.dres-badge.connected{border-color:var(--green);color:var(--green)}
+.dres-badge.disconnected{border-color:var(--accent2);color:var(--accent2)}
+
+.layout{display:grid;grid-template-columns:260px 1fr;flex:1;overflow:hidden;height:calc(100vh - 57px)}
+
+/* ---- SIDEBAR ---- */
+.sidebar{background:var(--surface);border-right:1px solid var(--border);
+  overflow-y:auto;display:flex;flex-direction:column}
+.sidebar-section{padding:12px}
+.sidebar-section + .sidebar-section{border-top:1px solid var(--border)}
+.sidebar h3{font-size:.7rem;text-transform:uppercase;letter-spacing:1px;
+  color:var(--text2);margin-bottom:8px}
+.search-box{width:100%;background:var(--bg);border:1px solid var(--border);
+  color:var(--text);border-radius:var(--radius);padding:8px 12px;
+  font-size:.85rem;outline:none;transition:border .2s}
+.search-box:focus{border-color:var(--accent)}
+.search-mode{display:flex;gap:6px;margin-top:8px}
+.mode-btn{flex:1;padding:5px 0;font-size:.72rem;background:var(--surface2);
+  border:1px solid var(--border);color:var(--text2);border-radius:6px;cursor:pointer;transition:all .2s}
+.mode-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.search-btn{width:100%;margin-top:8px;padding:8px;background:var(--accent);
+  color:#fff;border:none;border-radius:var(--radius);font-size:.85rem;
+  cursor:pointer;transition:opacity .2s;font-weight:600}
+.search-btn:hover{opacity:.85}
+.img-upload{margin-top:8px}
+.img-upload label{display:block;padding:7px;border:1px dashed var(--border);
+  border-radius:var(--radius);text-align:center;cursor:pointer;
+  font-size:.75rem;color:var(--text2);transition:border .2s}
+.img-upload label:hover{border-color:var(--accent)}
+.img-upload input{display:none}
+
+.video-list{list-style:none;margin-top:4px}
+.video-list li{padding:6px 8px;font-size:.78rem;cursor:pointer;border-radius:6px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s}
+.video-list li:hover{background:var(--surface2)}
+.video-list li.active{background:var(--accent);color:#fff}
+
+/* ---- MAIN ---- */
+.main{display:flex;flex-direction:column;overflow:hidden}
+.results-header{padding:12px 16px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;background:var(--surface);flex-shrink:0}
+.results-header span{color:var(--text2);font-size:.8rem}
+
+.results-area{flex:1;overflow-y:auto;padding:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  overflow:hidden;cursor:pointer;transition:all .2s;position:relative}
+.card:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:var(--shadow)}
+.card.selected{border-color:var(--accent2);box-shadow:0 0 0 2px var(--accent2)}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#111}
+.card-info{padding:7px 8px}
+.card-info .vid-id{font-size:.7rem;color:var(--accent);font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-info .timing{font-size:.65rem;color:var(--text2)}
+.card-info .score{font-size:.65rem;color:var(--green);float:right}
+.card-badge{position:absolute;top:5px;left:5px;background:rgba(108,99,255,.8);
+  color:#fff;font-size:.6rem;padding:2px 6px;border-radius:10px}
+
+/* ---- DETAIL PANEL ---- */
+.detail-panel{position:fixed;right:0;top:57px;width:420px;height:calc(100vh - 57px);
+  background:var(--surface);border-left:1px solid var(--border);
+  transform:translateX(100%);transition:transform .3s;z-index:50;
+  display:flex;flex-direction:column;overflow:hidden}
+.detail-panel.open{transform:translateX(0)}
+.detail-header{padding:12px 16px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:8px}
+.detail-header h2{font-size:.9rem;font-weight:600;flex:1}
+.close-btn{background:none;border:none;color:var(--text2);cursor:pointer;
+  font-size:1.2rem;padding:2px 6px;border-radius:4px}
+.close-btn:hover{background:var(--surface2);color:var(--text)}
+.video-player-wrap{position:relative;background:#000}
+video{width:100%;display:block;max-height:240px}
+.meta-section{padding:12px 16px;overflow-y:auto;flex:1}
+.meta-row{display:flex;justify-content:space-between;padding:5px 0;
+  border-bottom:1px solid var(--border);font-size:.78rem}
+.meta-row .k{color:var(--text2)}
+.meta-row .v{color:var(--text);font-weight:500;text-align:right;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.submit-section{padding:12px 16px;border-top:1px solid var(--border)}
+.submit-btn{width:100%;padding:10px;background:var(--accent2);color:#fff;
+  border:none;border-radius:var(--radius);font-size:.85rem;font-weight:700;
+  cursor:pointer;transition:opacity .2s;letter-spacing:.3px}
+.submit-btn:hover{opacity:.85}
+.submit-btn:disabled{opacity:.4;cursor:not-allowed}
+.similar-btn{width:100%;margin-top:8px;padding:8px;background:var(--surface2);
+  border:1px solid var(--border);color:var(--text);border-radius:var(--radius);
+  font-size:.8rem;cursor:pointer;transition:all .2s}
+.similar-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ---- DRES MODAL ---- */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;
+  display:none;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+  padding:24px;width:360px;box-shadow:var(--shadow)}
+.modal h2{font-size:1rem;margin-bottom:16px;color:var(--accent)}
+.form-group{margin-bottom:12px}
+.form-group label{display:block;font-size:.75rem;color:var(--text2);margin-bottom:4px}
+.form-group input{width:100%;background:var(--bg);border:1px solid var(--border);
+  color:var(--text);border-radius:var(--radius);padding:8px 12px;font-size:.85rem;outline:none}
+.form-group input:focus{border-color:var(--accent)}
+.modal-actions{display:flex;gap:8px;margin-top:16px}
+.modal-actions button{flex:1;padding:9px;border:none;border-radius:var(--radius);
+  cursor:pointer;font-size:.85rem;font-weight:600}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-secondary{background:var(--surface2);color:var(--text)}
+
+/* ---- TASK TICKER ---- */
+.task-ticker{background:var(--surface2);border-bottom:1px solid var(--border);
+  padding:7px 16px;font-size:.75rem;display:none;align-items:center;gap:8px}
+.task-ticker.visible{display:flex}
+.task-label{background:var(--accent);color:#fff;padding:2px 8px;
+  border-radius:10px;font-weight:600;flex-shrink:0}
+.task-desc{color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-timer{margin-left:auto;color:var(--accent2);font-weight:700;flex-shrink:0}
+
+/* ---- TOAST ---- */
+#toast{position:fixed;bottom:20px;right:20px;background:var(--surface2);
+  border:1px solid var(--border);color:var(--text);padding:10px 16px;
+  border-radius:var(--radius);font-size:.8rem;z-index:999;
+  transform:translateY(100px);opacity:0;transition:all .3s}
+#toast.show{transform:translateY(0);opacity:1}
+#toast.ok{border-color:var(--green);color:var(--green)}
+#toast.err{border-color:var(--accent2);color:var(--accent2)}
+
+.spinner{display:inline-block;width:16px;height:16px;
+  border:2px solid var(--border);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-overlay{position:absolute;inset:0;background:rgba(15,17,26,.7);
+  display:flex;align-items:center;justify-content:center;z-index:10;
+  font-size:.85rem;gap:8px;border-radius:var(--radius)}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🎬 VBS Retrieval System</h1>
+    <div class="subtitle">Content-Based Video Search — V3C Dataset</div>
+  </div>
+  <div class="header-right">
+    <div id="task-status" style="font-size:.75rem;color:var(--text2)"></div>
+    <button class="dres-badge disconnected" id="dresBadge" onclick="openDRESModal()">
+      ● DRES disconnected
+    </button>
+  </div>
+</header>
+
+<div id="taskTicker" class="task-ticker">
+  <span class="task-label">TASK</span>
+  <span class="task-desc" id="taskDesc">–</span>
+  <span class="task-timer" id="taskTimer">5:00</span>
+</div>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <h3>Search</h3>
+      <input class="search-box" id="searchInput" type="text"
+             placeholder="Describe what you're looking for…"
+             onkeydown="if(event.key==='Enter')doSearch()"/>
+      <div class="search-mode">
+        <button class="mode-btn active" onclick="setMode('hybrid',this)">Hybrid</button>
+        <button class="mode-btn" onclick="setMode('semantic',this)">Semantic</button>
+        <button class="mode-btn" onclick="setMode('metadata',this)">Text</button>
+        <button class="mode-btn" onclick="setMode('speech',this)">Speech</button>
+      </div>
+      <button class="search-btn" onclick="doSearch()">🔍 Search</button>
+      <div class="img-upload">
+        <label>
+          📷 Search by image
+          <input type="file" id="imgFile" accept="image/*" onchange="doImageSearch()"/>
+        </label>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Browse Videos</h3>
+      <input class="search-box" id="videoFilter" type="text"
+             placeholder="Filter…" oninput="filterVideos()"/>
+      <ul class="video-list" id="videoList"></ul>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main">
+    <div class="results-header">
+      <span id="resultsInfo">Enter a query or select a video to browse shots.</span>
+      <div style="margin-left:auto;display:flex;gap:6px">
+        <button class="mode-btn" onclick="setTopK(20)" id="tk20">20</button>
+        <button class="mode-btn active" onclick="setTopK(50)" id="tk50">50</button>
+        <button class="mode-btn" onclick="setTopK(100)" id="tk100">100</button>
+      </div>
+    </div>
+    <div class="results-area" id="resultsArea">
+      <div style="color:var(--text2);text-align:center;padding:60px 0;font-size:.9rem">
+        Loading system…<br><span class="spinner" style="margin-top:12px;display:inline-block"></span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- DETAIL PANEL -->
+<div class="detail-panel" id="detailPanel">
+  <div class="detail-header">
+    <h2 id="detailTitle">Shot Detail</h2>
+    <button class="close-btn" onclick="closeDetail()">✕</button>
+  </div>
+  <div class="video-player-wrap">
+    <video id="videoPlayer" controls preload="metadata"></video>
+  </div>
+  <div class="meta-section" id="metaSection"></div>
+  <div class="submit-section">
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <div style="flex:1">
+        <label style="font-size:.65rem;color:var(--text2);display:block;margin-bottom:2px">Start (ms)</label>
+        <input class="search-box" id="submitStartMs" type="number" style="padding:6px 8px;font-size:.8rem"/>
+      </div>
+      <div style="flex:1">
+        <label style="font-size:.65rem;color:var(--text2);display:block;margin-bottom:2px">End (ms)</label>
+        <input class="search-box" id="submitEndMs" type="number" style="padding:6px 8px;font-size:.8rem"/>
+      </div>
+    </div>
+    <input class="search-box" id="vqaTextInput" type="text"
+           placeholder="Answer text (only for VQA tasks)"
+           style="margin-bottom:8px"/>
+    <button class="submit-btn" id="submitBtn" disabled onclick="submitToDRES()">
+      🚀 Submit to DRES
+    </button>
+    <button class="similar-btn" id="similarBtn" onclick="findSimilar()">
+      🔎 Find Similar Shots
+    </button>
+  </div>
+</div>
+
+<!-- DRES MODAL -->
+<div class="modal-overlay" id="dresModal">
+  <div class="modal">
+    <h2>🔗 Connect to DRES</h2>
+    <div class="form-group">
+      <label>Server URL</label>
+      <input id="dresUrl" type="text" value="https://vbs.videobrowsing.org"/>
+    </div>
+    <div class="form-group">
+      <label>Username</label>
+      <input id="dresUser" type="text" placeholder="your-username"/>
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input id="dresPass" type="password" placeholder="your-password"/>
+    </div>
+    <div class="form-group" id="evalSelectGroup" style="display:none">
+      <label>Evaluation (select active one)</label>
+      <select id="evalSelect" class="search-box" style="padding:8px;cursor:pointer"></select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeDRESModal()">Cancel</button>
+      <button class="btn-primary" id="dresLoginBtn" onclick="loginDRES()">Connect</button>
+    </div>
+    <div id="dresLoginMsg" style="margin-top:10px;font-size:.75rem;color:var(--accent2)"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = "http://localhost:8000";
+let allVideos = [];
+let selectedShot = null;
+let currentMode = "hybrid";
+let topK = 50;
+let dresConnected = false;
+let taskPollInterval = null;
+
+// ---- Init ----
+window.addEventListener("DOMContentLoaded", async () => {
+  await loadVideos();
+});
+
+async function loadVideos() {
+  try {
+    const r = await fetch(`${API}/api/videos`);
+    const data = await r.json();
+    allVideos = data.videos || [];
+    renderVideoList(allVideos);
+    showInfo(`${allVideos.length} videos loaded. Ready to search.`);
+    document.getElementById("resultsArea").innerHTML =
+      `<div style="color:var(--text2);text-align:center;padding:60px 0;font-size:.9rem">
+        Ready. Enter a query or select a video to browse shots.</div>`;
+  } catch(e) {
+    showInfo("Backend not reachable. Start server.py first.");
+  }
+}
+
+function renderVideoList(videos) {
+  const ul = document.getElementById("videoList");
+  ul.innerHTML = videos.map(v =>
+    `<li onclick="browseVideo('${v.video_id}',this)" title="${v.video_id}">${v.video_id}</li>`
+  ).join("");
+}
+
+function filterVideos() {
+  const q = document.getElementById("videoFilter").value.toLowerCase();
+  const filtered = allVideos.filter(v => v.video_id.toLowerCase().includes(q));
+  renderVideoList(filtered);
+}
+
+// ---- Search ----
+function setMode(mode, btn) {
+  currentMode = mode;
+  document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+  if(btn) btn.classList.add("active");
+}
+
+function setTopK(k) {
+  topK = k;
+  ["20","50","100"].forEach(n => {
+    document.getElementById("tk"+n).classList.toggle("active", parseInt(n)===k);
+  });
+}
+
+async function doSearch() {
+  const q = document.getElementById("searchInput").value.trim();
+  if(!q) return;
+  showLoading();
+  showInfo(`Searching: "${q}" [${currentMode}]…`);
+  try {
+    const r = await fetch(`${API}/api/search?q=${encodeURIComponent(q)}&top_k=${topK}&mode=${currentMode}`);
+    const data = await r.json();
+    renderResults(data.results, `${data.count} results for "${q}"`);
+  } catch(e) {
+    showToast("Search failed: " + e.message, "err");
+    clearLoading();
+  }
+}
+
+async function doImageSearch() {
+  const file = document.getElementById("imgFile").files[0];
+  if(!file) return;
+  showLoading();
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const r = await fetch(`${API}/api/search/image?top_k=${topK}`, {method:"POST",body:fd});
+    const data = await r.json();
+    renderResults(data.results, `${data.count} results for image query`);
+  } catch(e) {
+    showToast("Image search failed: " + e.message, "err");
+    clearLoading();
+  }
+}
+
+async function browseVideo(videoId, li) {
+  document.querySelectorAll(".video-list li").forEach(el => el.classList.remove("active"));
+  if(li) li.classList.add("active");
+  showLoading();
+  try {
+    const r = await fetch(`${API}/api/videos/${videoId}/shots`);
+    const data = await r.json();
+    renderResults(data.shots, `${data.count} shots in ${videoId}`);
+  } catch(e) {
+    showToast("Browse failed: " + e.message, "err");
+    clearLoading();
+  }
+}
+
+async function findSimilar() {
+  if(!selectedShot) return;
+  showLoading();
+  closeDetail();
+  try {
+    const r = await fetch(`${API}/api/similar/${selectedShot.shot_id}?top_k=${topK}`);
+    const data = await r.json();
+    renderResults(data.results, `${data.count} shots similar to ${selectedShot.video_id}#${selectedShot.shot_index}`);
+  } catch(e) {
+    showToast("Similarity search failed: " + e.message, "err");
+    clearLoading();
+  }
+}
+
+// ---- Render ----
+// Global map to store shot data indexed by shot_id
+const shotDataMap = {};
+
+function renderResults(results, label) {
+  showInfo(label);
+  const area = document.getElementById("resultsArea");
+  if(!results || results.length === 0) {
+    area.innerHTML = `<div style="color:var(--text2);text-align:center;padding:40px;font-size:.85rem">No results found.</div>`;
+    return;
+  }
+  // Store all shot data in the map
+  results.forEach(r => { shotDataMap[r.shot_id] = r; });
+  area.innerHTML = `<div class="grid">${results.map((r,i) => cardHTML(r,i)).join("")}</div>`;
+  // Attach click listeners after DOM is updated
+  area.querySelectorAll(".card").forEach(card => {
+    card.addEventListener("click", () => {
+      const sid = parseInt(card.dataset.shotId);
+      const shot = shotDataMap[sid];
+      if(shot) openDetail(shot);
+    });
+  });
+}
+
+function cardHTML(r, rank) {
+  const kfUrl = r.keyframe_path
+    ? `${API}/keyframes/${r.video_id}/${encodeURIComponent(r.keyframe_path.split("/").pop())}`
+    : "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+  const startSec = (r.start_ms / 1000).toFixed(1);
+  const endSec = (r.end_ms / 1000).toFixed(1);
+  const scoreHtml = r.score > 0 ? `<span class="score">${(r.score * 100).toFixed(0)}%</span>` : "";
+  return `
+    <div class="card" data-shot-id="${r.shot_id}">
+      <span class="card-badge">#${rank+1}</span>
+      <img src="${kfUrl}" loading="lazy" onerror="this.style.height='90px'"/>
+      <div class="card-info">
+        <div class="vid-id">${r.video_id} ${scoreHtml}</div>
+        <div class="timing">${startSec}s – ${endSec}s | shot ${r.shot_index}</div>
+      </div>
+    </div>`;
+}
+
+// ---- Detail Panel ----
+function openDetail(shotJSON) {
+  const shot = typeof shotJSON === "string" ? JSON.parse(shotJSON) : shotJSON;
+  selectedShot = shot;
+  document.querySelectorAll(".card").forEach(c =>
+    c.classList.toggle("selected", c.dataset.shotId == shot.shot_id));
+
+  document.getElementById("detailTitle").textContent = `${shot.video_id} — Shot ${shot.shot_index}`;
+
+  const videoSrc = `${API}/api/video/${shot.video_id}`;
+  const player = document.getElementById("videoPlayer");
+  player.src = videoSrc;
+  const startSec = shot.start_ms / 1000;
+  player.onloadedmetadata = () => {
+    player.currentTime = startSec;
+    player.play().catch(() => {});
+  };
+
+  const meta = [
+    ["Video ID", shot.video_id],
+    ["Shot Index", shot.shot_index],
+    ["Start", formatMs(shot.start_ms)],
+    ["End", formatMs(shot.end_ms)],
+    ["Start ms", shot.start_ms],
+    ["End ms", shot.end_ms],
+    ["Start Frame", shot.start_frame],
+    ["End Frame", shot.end_frame],
+    ["FPS", shot.fps || "–"],
+    ["Score", shot.score > 0 ? (shot.score * 100).toFixed(1) + "%" : "–"],
+  ];
+  document.getElementById("metaSection").innerHTML =
+    meta.map(([k,v]) => `<div class="meta-row"><span class="k">${k}</span><span class="v" title="${v}">${v}</span></div>`).join("");
+
+  document.getElementById("submitBtn").disabled = !dresConnected;
+  // Pre-fill the editable submit interval with this shot's timestamps
+  document.getElementById("submitStartMs").value = shot.start_ms;
+  document.getElementById("submitEndMs").value = shot.end_ms;
+  document.getElementById("detailPanel").classList.add("open");
+}
+
+function closeDetail() {
+  document.getElementById("detailPanel").classList.remove("open");
+  document.getElementById("videoPlayer").pause();
+  document.querySelectorAll(".card").forEach(c => c.classList.remove("selected"));
+}
+
+// ---- DRES ----
+function openDRESModal() { document.getElementById("dresModal").classList.add("open") }
+function closeDRESModal() { document.getElementById("dresModal").classList.remove("open") }
+
+async function loginDRES() {
+  const url = document.getElementById("dresUrl").value;
+  const user = document.getElementById("dresUser").value;
+  const pass = document.getElementById("dresPass").value;
+  const msg = document.getElementById("dresLoginMsg");
+  const evalSelect = document.getElementById("evalSelect");
+  const evalSelectGroup = document.getElementById("evalSelectGroup");
+
+  // If evaluation already selected manually, use it
+  const manualEval = evalSelect.value;
+
+  msg.textContent = "Connecting…";
+  try {
+    const r = await fetch(`${API}/api/dres/login`, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({base_url: url, username: user, password: pass})
+    });
+    if(!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    dresConnected = true;
+    document.getElementById("dresBadge").textContent = "● DRES connected";
+    document.getElementById("dresBadge").className = "dres-badge connected";
+    document.getElementById("submitBtn").disabled = false;
+
+    // Fetch all evaluations and show selector
+    const evalsR = await fetch(`${API}/api/dres/evaluations`);
+    if(evalsR.ok) {
+      const evals = await evalsR.json();
+      if(evals.evaluations && evals.evaluations.length > 1) {
+        evalSelect.innerHTML = evals.evaluations.map(e =>
+          `<option value="${e.id}" ${e.id === data.evaluation_id ? "selected" : ""}>${e.name}</option>`
+        ).join("");
+        evalSelectGroup.style.display = "block";
+        evalSelect.onchange = async () => {
+          await fetch(`${API}/api/dres/set_evaluation`, {
+            method: "POST",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({evaluation_id: evalSelect.value})
+          });
+          showToast(`Evaluation set to: ${evalSelect.options[evalSelect.selectedIndex].text}`, "ok");
+        };
+      }
+    }
+
+    msg.textContent = `✓ Connected. Evaluation: ${data.evaluation_id?.slice(0,8)}…`;
+    startTaskPolling();
+    showToast("DRES connected!", "ok");
+  } catch(e) {
+    msg.textContent = "Error: " + e.message;
+    msg.style.color = "var(--accent2)";
+  }
+}
+
+async function submitToDRES() {
+  if(!selectedShot || !dresConnected) return;
+  const btn = document.getElementById("submitBtn");
+  const vqaText = document.getElementById("vqaTextInput").value.trim();
+  btn.disabled = true;
+  btn.textContent = "⏳ Submitting…";
+  try {
+    const startVal = parseInt(document.getElementById("submitStartMs").value);
+    const endVal = parseInt(document.getElementById("submitEndMs").value);
+    const body = {
+      video_id: selectedShot.video_id,
+      start_ms: isNaN(startVal) ? selectedShot.start_ms : startVal,
+      end_ms: isNaN(endVal) ? selectedShot.end_ms : endVal,
+    };
+    if(vqaText) body.text = vqaText;
+    const r = await fetch(`${API}/api/dres/submit`, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(body)
+    });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.detail || "Submit failed");
+    showToast("✓ Submitted! " + JSON.stringify(data.data?.status || ""), "ok");
+    btn.textContent = "✓ Submitted!";
+    setTimeout(() => { btn.textContent = "🚀 Submit to DRES"; btn.disabled = false; }, 3000);
+  } catch(e) {
+    showToast("Submit failed: " + e.message, "err");
+    btn.textContent = "🚀 Submit to DRES";
+    btn.disabled = false;
+  }
+}
+
+function startTaskPolling() {
+  if(taskPollInterval) clearInterval(taskPollInterval);
+  taskPollInterval = setInterval(pollTask, 5000);
+  pollTask();
+}
+
+async function pollTask() {
+  try {
+    const r = await fetch(`${API}/api/dres/task`);
+    const data = await r.json();
+    const task = data.task;
+    if(task) {
+      const ticker = document.getElementById("taskTicker");
+      ticker.classList.add("visible");
+      document.getElementById("taskDesc").textContent =
+        task.name || task.description || JSON.stringify(task);
+    }
+  } catch(e) {}
+}
+
+// ---- Utils ----
+function formatMs(ms) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2,"0")}.${String(ms % 1000).padStart(3,"0")}`;
+}
+
+function showInfo(text) {
+  document.getElementById("resultsInfo").textContent = text;
+}
+
+function showLoading() {
+  document.getElementById("resultsArea").innerHTML =
+    `<div style="color:var(--text2);text-align:center;padding:60px;font-size:.85rem">
+      <span class="spinner"></span> Searching…</div>`;
+}
+
+function clearLoading() {
+  document.getElementById("resultsArea").innerHTML =
+    `<div style="color:var(--text2);text-align:center;padding:60px;font-size:.85rem">Ready.</div>`;
+}
+
+let toastTimer;
+function showToast(msg, type) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "show " + (type || "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = "", 3500);
+}
+</script>
+</body>
+</html>

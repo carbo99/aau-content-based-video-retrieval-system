@@ -1,0 +1,33 @@
+# Ambiente virtuale
+.venv/
+venv/
+env/
+
+# Dati generati (database, indice, keyframe, video)
+data/
+*.db
+*.index
+*.faiss
+
+# Dataset (non va versionato)
+V3C1_200/
+*.mp4
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# File di sistema
+.DS_Store
+Thumbs.db
+
+# Log e temporanei
+*.log
+tmp/
+.ipynb_checkpoints/
+
+# Modelli scaricati
+*.pt
+models/

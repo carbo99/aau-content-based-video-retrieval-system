@@ -1,0 +1,21 @@
+# Core ML
+torch>=2.2.0
+torchvision>=0.17.0
+transformers>=4.40.0
+Pillow>=10.0.0
+
+# Video processing
+opencv-python-headless>=4.9.0
+
+# Backend API
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+
+# Vector search (optional but recommended)
+faiss-cpu>=1.8.0
+
+# Utilities
+numpy>=1.26.0
+requests>=2.32.0
+tqdm>=4.66.0
